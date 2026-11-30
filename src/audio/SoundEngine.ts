@@ -148,6 +148,73 @@ export class SoundEngine {
     this.playChime([523.25, 659.25, 783.99, 1046.5], 0.1, 0.16);
   }
 
+  public playCrash(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    try {
+      const now = this.ctx.currentTime;
+      // Golpe grave de impacto
+      const osc = this.ctx.createOscillator();
+      const oscGain = this.ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(135, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.34);
+      oscGain.gain.setValueAtTime(0.32, now);
+      oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      osc.connect(oscGain);
+      oscGain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.38);
+
+      // Crujido metálico breve (ruido blanco filtrado)
+      const len = Math.floor(this.ctx.sampleRate * 0.25);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      }
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buf;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = 620;
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.24, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.masterGain);
+      noise.start(now);
+    } catch {
+      // Ignorar
+    }
+  }
+
+  public playPoliceSiren(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    try {
+      const base = this.ctx.currentTime;
+      const tones = [660, 880, 660, 880];
+      tones.forEach((freq, idx) => {
+        if (!this.ctx || !this.masterGain) return;
+        const start = base + idx * 0.34;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(0.14, start + 0.04);
+        gain.gain.setValueAtTime(0.14, start + 0.28);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.33);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(start);
+        osc.stop(start + 0.35);
+      });
+    } catch {
+      // Ignorar
+    }
+  }
+
   private playBlinkerTick(isOnBeat: boolean): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     try {

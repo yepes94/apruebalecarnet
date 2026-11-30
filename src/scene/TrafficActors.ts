@@ -376,6 +376,105 @@ function createProceduralBreakdownCar(): { mesh: THREE.Group; beacons: BeaconSpe
   return { mesh: car, beacons };
 }
 
+function createProceduralPoliceCar(): { mesh: THREE.Group; beacons: BeaconSpec[] } {
+  const group = new THREE.Group();
+  const navyMat = new THREE.MeshStandardMaterial({ color: 0x0f1f3d, roughness: 0.28, metalness: 0.45 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.3 });
+  const hiVisMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.2 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x132030, roughness: 0.12, metalness: 0.72 });
+  const wheelMat = new THREE.MeshLambertMaterial({ color: 0x181a1f });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.6, roughness: 0.3 });
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2b2b });
+
+  const width = 1.88;
+  const length = 4.45;
+  const bodyH = 0.68;
+
+  // Chasis azul marino policial
+  const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(width, bodyH, length), navyMat);
+  lowerBody.position.y = 0.28 + bodyH * 0.5;
+  group.add(lowerBody);
+
+  // Puertas blancas + banda reflectante amarilla estilo Policía
+  const doors = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.02, bodyH * 0.86, length * 0.48),
+    whiteMat
+  );
+  doors.position.set(0, 0.28 + bodyH * 0.48, 0.05);
+  group.add(doors);
+
+  const hiVisStripe = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.03, 0.12, length * 0.96),
+    hiVisMat
+  );
+  hiVisStripe.position.set(0, 0.64, 0);
+  group.add(hiVisStripe);
+
+  // Habitáculo y techo blanco
+  const cabinLen = length * 0.52;
+  const cabinH = 0.52;
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(width * 0.84, cabinH, cabinLen), glassMat);
+  cabin.position.set(0, 0.28 + bodyH + cabinH * 0.46, 0.18);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(width * 0.8, 0.07, cabinLen * 0.94), whiteMat);
+  roof.position.set(0, 0.28 + bodyH + cabinH * 0.94, 0.18);
+  group.add(cabin, roof);
+
+  // Puente luminoso policial (rojo y azul alternantes)
+  const barBase = new THREE.Mesh(
+    new THREE.BoxGeometry(1.12, 0.08, 0.24),
+    new THREE.MeshLambertMaterial({ color: 0x1e293b })
+  );
+  barBase.position.set(0, 0.28 + bodyH + cabinH + 0.05, 0.06);
+  group.add(barBase);
+
+  const blueBeaconMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6 });
+  const redBeaconMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const blueBeacon = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.13, 0.22), blueBeaconMat);
+  blueBeacon.position.set(-0.34, 0.28 + bodyH + cabinH + 0.09, 0.06);
+  const redBeacon = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.13, 0.22), redBeaconMat);
+  redBeacon.position.set(0.34, 0.28 + bodyH + cabinH + 0.09, 0.06);
+  group.add(blueBeacon, redBeacon);
+
+  // 4 Ruedas
+  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.23, 10);
+  rimGeo.rotateZ(Math.PI / 2);
+  const zAxle = length * 0.31;
+  const xWheel = width * 0.49;
+  for (const [wx, wz] of [
+    [-xWheel, -zAxle],
+    [xWheel, -zAxle],
+    [-xWheel, zAxle],
+    [xWheel, zAxle],
+  ]) {
+    const tire = new THREE.Mesh(wheelGeo, wheelMat);
+    tire.position.set(wx, 0.32, wz);
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.position.set(wx, 0.32, wz);
+    group.add(tire, rim);
+  }
+
+  // Faros y pilotos
+  const lightGeo = new THREE.BoxGeometry(0.32, 0.13, 0.04);
+  for (const lx of [-width * 0.34, width * 0.34]) {
+    const head = new THREE.Mesh(lightGeo, headMat);
+    head.position.set(lx, 0.62, -length * 0.5 - 0.01);
+    const tail = new THREE.Mesh(lightGeo, tailMat);
+    tail.position.set(lx, 0.66, length * 0.5 + 0.01);
+    group.add(head, tail);
+  }
+
+  return {
+    mesh: group,
+    beacons: [
+      { mat: blueBeaconMat, colorOn: 0x38bdf8, colorOff: 0x0f172a, freq: 18, phase: 0 },
+      { mat: redBeaconMat, colorOn: 0xff2b4a, colorOff: 0x2b0910, freq: 18, phase: Math.PI },
+    ],
+  };
+}
+
 interface RoadActorInstance {
   mesh: THREE.Group;
   mode: "along-road" | "cross-street" | "oncoming" | "static-road" | "patrol-road";
@@ -389,6 +488,9 @@ interface RoadActorInstance {
   patrolMaxS: number;
   patrolDir: 1 | -1;
   swayPhase: number;
+  halfW: number;
+  halfL: number;
+  label: string;
   beacons?: BeaconSpec[];
 }
 
@@ -396,6 +498,12 @@ export class TrafficActorController {
   private readonly group = new THREE.Group();
   private readonly actors: RoadActorInstance[] = [];
   private readonly basisMatrix = new THREE.Matrix4();
+  private policeInterceptor: {
+    mesh: THREE.Group;
+    beacons: BeaconSpec[];
+    s: number;
+    lateralOffset: number;
+  } | null = null;
 
   constructor(parentScene: THREE.Scene) {
     parentScene.add(this.group);
@@ -403,6 +511,7 @@ export class TrafficActorController {
 
   public clear(): void {
     this.actors.length = 0;
+    this.policeInterceptor = null;
     while (this.group.children.length > 0) {
       const child = this.group.children[0];
       this.group.remove(child);
@@ -857,6 +966,82 @@ export class TrafficActorController {
         }
       }
     }
+
+    if (this.policeInterceptor) {
+      for (const b of this.policeInterceptor.beacons) {
+        const on = Math.sin(elapsedSec * b.freq + b.phase) > 0;
+        b.mat.color.setHex(on ? b.colorOn : b.colorOff);
+      }
+    }
+  }
+
+  public spawnPoliceInterceptor(startS: number, lateralOffset: number): void {
+    this.clearPoliceInterceptor();
+    const { mesh, beacons } = createProceduralPoliceCar();
+    this.group.add(mesh);
+    this.policeInterceptor = {
+      mesh,
+      beacons,
+      s: startS,
+      lateralOffset,
+    };
+  }
+
+  public updatePoliceInterceptor(
+    targetS: number,
+    targetLateral: number,
+    realDt: number,
+    sampleRoad: (distanceMeters: number) => RoadSample,
+    totalLength: number
+  ): void {
+    if (!this.policeInterceptor) return;
+    const dt = Math.min(realDt, 0.05);
+    const alphaS = 1 - Math.exp(-3.1 * dt);
+    const alphaLat = 1 - Math.exp(-3.8 * dt);
+    this.policeInterceptor.s += (targetS - this.policeInterceptor.s) * alphaS;
+    this.policeInterceptor.lateralOffset +=
+      (targetLateral - this.policeInterceptor.lateralOffset) * alphaLat;
+
+    const clampedS = Math.min(totalLength - 4, Math.max(4, this.policeInterceptor.s));
+    const sample = sampleRoad(clampedS);
+    this.policeInterceptor.mesh.position
+      .copy(sample.position)
+      .addScaledVector(sample.right, this.policeInterceptor.lateralOffset);
+
+    this.basisMatrix.makeBasis(sample.right, UP, sample.tangent.clone().negate());
+    this.policeInterceptor.mesh.quaternion.setFromRotationMatrix(this.basisMatrix);
+  }
+
+  public clearPoliceInterceptor(): void {
+    if (!this.policeInterceptor) return;
+    this.group.remove(this.policeInterceptor.mesh);
+    this.policeInterceptor.mesh.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        if (Array.isArray(obj.material)) {
+          obj.material.forEach((m) => m.dispose());
+        } else {
+          obj.material.dispose();
+        }
+      }
+    });
+    this.policeInterceptor = null;
+  }
+
+  public checkCollision(playerS: number, playerLateral: number): { label: string } | null {
+    const playerHalfW = 0.84;
+    const playerHalfL = 2.05;
+
+    for (const actor of this.actors) {
+      const actorLat = actor.mode === "cross-street" ? actor.crossProgress : actor.lateralOffset;
+      const distS = Math.abs(playerS - actor.s);
+      const distLat = Math.abs(playerLateral - actorLat);
+
+      if (distS < playerHalfL + actor.halfL && distLat < playerHalfW + actor.halfW) {
+        return { label: actor.label };
+      }
+    }
+    return null;
   }
 
   private spawnAlongRoad(
@@ -865,6 +1050,7 @@ export class TrafficActorController {
     lateralOffset: number,
     speedMps: number
   ): void {
+    const isCyclist = speedMps > 0 && speedMps < 7.0;
     this.group.add(mesh);
     this.actors.push({
       mesh,
@@ -879,6 +1065,9 @@ export class TrafficActorController {
       patrolMaxS: 0,
       patrolDir: 1,
       swayPhase: 0,
+      halfW: isCyclist ? 0.36 : 0.9,
+      halfL: isCyclist ? 0.85 : 2.15,
+      label: isCyclist ? "un ciclista" : "un vehículo",
     });
   }
 
@@ -902,6 +1091,9 @@ export class TrafficActorController {
       patrolMaxS: 0,
       patrolDir: 1,
       swayPhase: 0,
+      halfW: 0.9,
+      halfL: 2.15,
+      label: "un vehículo en sentido contrario",
     });
   }
 
@@ -925,6 +1117,9 @@ export class TrafficActorController {
       patrolMaxS: 0,
       patrolDir: 1,
       swayPhase: 0,
+      halfW: 0.9,
+      halfL: 2.15,
+      label: "un vehículo detenido",
       beacons,
     });
   }
@@ -950,6 +1145,9 @@ export class TrafficActorController {
       patrolMaxS: maxS,
       patrolDir: 1,
       swayPhase: 0,
+      halfW: 0.36,
+      halfL: 0.42,
+      label: "un peatón",
     });
   }
 
@@ -962,6 +1160,8 @@ export class TrafficActorController {
     wrapHalfSpan = 28,
     beacons?: BeaconSpec[]
   ): void {
+    const isPedestrian = speedMps < 3.4;
+    const isTram = wrapHalfSpan > 34 || speedMps >= 9.0;
     this.group.add(mesh);
     this.actors.push({
       mesh,
@@ -976,6 +1176,9 @@ export class TrafficActorController {
       patrolMaxS: 0,
       patrolDir: 1,
       swayPhase: 0,
+      halfW: isTram ? 6.4 : isPedestrian ? 0.36 : 2.15,
+      halfL: isTram ? 1.18 : isPedestrian ? 0.36 : 0.92,
+      label: isTram ? "el tranvía (TRAM)" : isPedestrian ? "un peatón" : beacons ? "una ambulancia" : "un vehículo en el cruce",
       beacons,
     });
   }

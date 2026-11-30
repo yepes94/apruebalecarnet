@@ -70,6 +70,7 @@ export class CockpitCamera {
   private prevLateralOffset = 1.42;
   private currentRoll = 0;
   private currentPitch = 0;
+  private shakeIntensity = 0;
   private simClock = 0;
   private wiperClock = 0;
   private blinkerPhase = 0;
@@ -207,11 +208,23 @@ export class CockpitCamera {
     const speedFactor = THREE.MathUtils.clamp(params.speedKmh / 65, 0, 1.2);
     const roadBounce = Math.sin(this.simClock * 12.0) * 0.0028 * speedFactor;
 
-    this.camera.position.set(0, 1.24 + roadBounce, this.baseCameraZ);
+    let shakeX = 0;
+    let shakeY = 0;
+    let shakeRoll = 0;
+    if (this.shakeIntensity > 0.001) {
+      shakeX = (Math.random() * 2 - 1) * 0.045 * this.shakeIntensity;
+      shakeY = (Math.random() * 2 - 1) * 0.032 * this.shakeIntensity;
+      shakeRoll = (Math.random() * 2 - 1) * 0.05 * this.shakeIntensity;
+      this.shakeIntensity *= Math.exp(-7.5 * dt);
+    } else {
+      this.shakeIntensity = 0;
+    }
+
+    this.camera.position.set(shakeX, 1.24 + roadBounce + shakeY, this.baseCameraZ);
     this.camera.rotation.order = "YXZ";
     this.camera.rotation.y = this.currentYaw;
     this.camera.rotation.x = -0.072 + this.currentPitch + Math.abs(this.currentYaw) * -0.015;
-    this.camera.rotation.z = this.currentRoll;
+    this.camera.rotation.z = this.currentRoll + shakeRoll;
 
     const targetSteer = THREE.MathUtils.clamp(
       -params.sample.curvature * 3.2 - lateralVel * 0.12,
@@ -250,6 +263,10 @@ export class CockpitCamera {
 
   public isBlinkerLit(): boolean {
     return this.blinkerLit;
+  }
+
+  public triggerShake(intensity = 1.0): void {
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
   }
 
   public getCameraWorldPosition(): THREE.Vector3 {
@@ -523,10 +540,10 @@ export class CockpitCamera {
   }
 
   private onKeyDown(e: KeyboardEvent): void {
-    if (e.key === "ArrowLeft") {
+    if (e.key === "ArrowLeft" || e.key === "q" || e.key === "Q") {
       this.keyLookDir = 1;
       this.onFirstDrag?.();
-    } else if (e.key === "ArrowRight") {
+    } else if (e.key === "ArrowRight" || e.key === "e" || e.key === "E") {
       this.keyLookDir = -1;
       this.onFirstDrag?.();
     }
@@ -534,8 +551,8 @@ export class CockpitCamera {
 
   private onKeyUp(e: KeyboardEvent): void {
     if (
-      (e.key === "ArrowLeft" && this.keyLookDir === 1) ||
-      (e.key === "ArrowRight" && this.keyLookDir === -1)
+      ((e.key === "ArrowLeft" || e.key === "q" || e.key === "Q") && this.keyLookDir === 1) ||
+      ((e.key === "ArrowRight" || e.key === "e" || e.key === "E") && this.keyLookDir === -1)
     ) {
       this.keyLookDir = 0;
     }

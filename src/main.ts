@@ -34,6 +34,7 @@ function bootstrap(): void {
   roadScene.scene.environmentIntensity = 0.85;
 
   let hud: HudOverlay;
+  let cockpit: CockpitCamera;
   const engine = new GameEngine({
     onScenarioChange: (config) => roadScene.loadScenario(config),
     onSlowMoEnter: () => sound.playSlowMoCue(),
@@ -42,12 +43,25 @@ function bootstrap(): void {
     onExamCompleted: (passed) => {
       if (passed) sound.playExamPassed();
     },
+    onCheckCollision: (s, lateral) => roadScene.checkCollision(s, lateral),
+    onPolicePulloverStart: (startS, startLateral, isCollision) => {
+      if (isCollision) {
+        sound.playCrash();
+        cockpit?.triggerShake(1.25);
+      }
+      sound.playPoliceSiren();
+      roadScene.spawnPoliceInterceptor(startS, startLateral);
+    },
+    onPolicePulloverUpdate: (targetS, targetLateral, realDt) => {
+      roadScene.updatePoliceInterceptor(targetS, targetLateral, realDt);
+    },
+    onPoliceClear: () => roadScene.clearPoliceInterceptor(),
   });
 
   // Cargar el escenario inicial para el fondo vivo del menú
   roadScene.loadScenario(engine.getCurrentScenario());
 
-  const cockpit = new CockpitCamera(roadScene.scene, {
+  cockpit = new CockpitCamera(roadScene.scene, {
     canvas,
     onFirstDrag: () => hud.hideDragHint(),
     onMirrorGlance: (side) => engine.registerMirrorGlance(side),
@@ -56,6 +70,37 @@ function bootstrap(): void {
   const unlockAudio = (): void => sound.unlock();
   window.addEventListener("pointerdown", unlockAudio, { passive: true });
   window.addEventListener("keydown", unlockAudio, { passive: true });
+
+  // Controles de conducción con teclado (A/D volante, W/S o ↑/↓ acelerador/freno)
+  const driveKeys = new Set<string>();
+  const syncKeyboardDrive = (): void => {
+    const left = driveKeys.has("a") || driveKeys.has("A");
+    const right = driveKeys.has("d") || driveKeys.has("D");
+    engine.setSteerInput(left && !right ? -1 : right && !left ? 1 : 0);
+
+    const gas = driveKeys.has("w") || driveKeys.has("W") || driveKeys.has("ArrowUp");
+    const brake =
+      driveKeys.has("s") ||
+      driveKeys.has("S") ||
+      driveKeys.has("ArrowDown") ||
+      driveKeys.has(" ");
+    engine.setThrottleInput(gas && !brake ? 1 : brake && !gas ? -1 : 0);
+  };
+  window.addEventListener("keydown", (e) => {
+    if (["a", "A", "d", "D", "w", "W", "s", "S", "ArrowUp", "ArrowDown", " "].includes(e.key)) {
+      driveKeys.add(e.key);
+      syncKeyboardDrive();
+    }
+  });
+  window.addEventListener("keyup", (e) => {
+    if (driveKeys.delete(e.key)) {
+      syncKeyboardDrive();
+    }
+  });
+  window.addEventListener("blur", () => {
+    driveKeys.clear();
+    syncKeyboardDrive();
+  });
 
   hud = new HudOverlay(hudRoot, {
     onStartCampaign: (onlyFailed) => {
@@ -83,6 +128,8 @@ function bootstrap(): void {
     },
     onRetry: (resetPoints) => engine.retrySegment(resetPoints),
     onNext: () => engine.nextScenario(),
+    onSteerInput: (dir) => engine.setSteerInput(dir),
+    onThrottleInput: (throttle) => engine.setThrottleInput(throttle),
   });
 
   engine.subscribe((snapshot) => {

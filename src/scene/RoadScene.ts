@@ -186,6 +186,7 @@ export class RoadScene {
   private readonly buildingMaterial: THREE.ShaderMaterial;
 
   private animatedLights: AnimatedTrafficLight[] = [];
+  private staticColliders: Array<{ s: number; lateral: number; halfW: number; halfL: number; label: string }> = [];
   private rainLines: THREE.LineSegments | null = null;
   private rainPositions: Float32Array | null = null;
   private activeScenario: ScenarioConfig | null = null;
@@ -257,6 +258,7 @@ export class RoadScene {
     this.activeScenario = config;
     disposeGroupResources(this.scenarioGroup);
     this.animatedLights = [];
+    this.staticColliders = [];
     this.rainLines = null;
     this.rainPositions = null;
 
@@ -1330,6 +1332,7 @@ export class RoadScene {
       band.position.y = 0.36;
       cone.add(base, body, band);
       this.scenarioGroup.add(cone);
+      this.staticColliders.push({ s, lateral, halfW: 0.25, halfL: 0.25, label: "los conos de obra" });
     };
 
     const addWorkBarrier = (s: number, lateral: number, width: number): void => {
@@ -1359,6 +1362,7 @@ export class RoadScene {
         barrier.add(leg);
       }
       this.scenarioGroup.add(barrier);
+      this.staticColliders.push({ s, lateral, halfW: width * 0.48, halfL: 0.22, label: "la valla de obra" });
     };
 
     if (config.envType === "workzone-cones") {
@@ -1444,5 +1448,44 @@ export class RoadScene {
 
   public getActiveScenario(): ScenarioConfig | null {
     return this.activeScenario;
+  }
+
+  public checkCollision(playerS: number, playerLateral: number): { label: string } | null {
+    const trafficHit = this.trafficActors.checkCollision(playerS, playerLateral);
+    if (trafficHit) return trafficHit;
+
+    const playerHalfW = 0.84;
+    const playerHalfL = 2.05;
+    for (const c of this.staticColliders) {
+      if (
+        Math.abs(playerS - c.s) < playerHalfL + c.halfL &&
+        Math.abs(playerLateral - c.lateral) < playerHalfW + c.halfW
+      ) {
+        return { label: c.label };
+      }
+    }
+    return null;
+  }
+
+  public spawnPoliceInterceptor(startS: number, lateralOffset: number): void {
+    this.trafficActors.spawnPoliceInterceptor(startS, lateralOffset);
+  }
+
+  public updatePoliceInterceptor(
+    targetS: number,
+    targetLateral: number,
+    realDt: number
+  ): void {
+    this.trafficActors.updatePoliceInterceptor(
+      targetS,
+      targetLateral,
+      realDt,
+      (d) => this.sampleRoad(d),
+      this.totalLength
+    );
+  }
+
+  public clearPoliceInterceptor(): void {
+    this.trafficActors.clearPoliceInterceptor();
   }
 }

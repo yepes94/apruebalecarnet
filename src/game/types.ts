@@ -5,6 +5,7 @@ export type GamePhase =
   | "driving"
   | "question"
   | "feedback-ok"
+  | "police-pullover"
   | "feedback-err"
   | "scenario-complete"
   | "exam-summary";
@@ -199,6 +200,14 @@ export interface ScenarioProgress {
   readonly totalCorrect: number;
 }
 
+export interface PoliceFineInfo {
+  readonly reason: string;
+  readonly detail: string;
+  readonly amountEur: number;
+  readonly pointsLost: number;
+  readonly isCollision: boolean;
+}
+
 export interface GameStateSnapshot {
   readonly mode: GameMode;
   readonly phase: GamePhase;
@@ -221,6 +230,7 @@ export interface GameStateSnapshot {
   readonly mirrorsChecked: boolean;
   readonly scenarioProgressRatio: number;
   readonly lastAnswer: AnswerFeedback | null;
+  readonly policeFine: PoliceFineInfo | null;
   readonly examMistakes: readonly ExamMistake[];
   readonly progress: ScenarioProgress;
   readonly muted: boolean;

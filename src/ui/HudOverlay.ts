@@ -42,6 +42,8 @@ export interface HudCallbacks {
   onAnswer: (optionId: DgtOptionId) => void;
   onRetry: (resetPoints: boolean) => void;
   onNext: () => void;
+  onSteerInput: (dir: -1 | 0 | 1) => void;
+  onThrottleInput: (throttle: -1 | 0 | 1) => void;
 }
 
 export class HudOverlay {
@@ -55,7 +57,12 @@ export class HudOverlay {
   private readonly mirrorBadgeEl: HTMLElement;
   private readonly lightsBadgeEl: HTMLElement;
   private readonly vignetteEl: HTMLElement;
+  private readonly policeVignetteEl: HTMLElement;
+  private readonly policeBannerEl: HTMLElement;
   private readonly dragHintEl: HTMLElement;
+  private readonly touchControlsEl: HTMLElement;
+  private readonly orientationGuardEl: HTMLElement;
+  private readonly orientationDismissBtn: HTMLButtonElement;
 
   private readonly pointsMeter: UiMeterElement;
   private readonly meterLabelEl: HTMLElement;
@@ -91,6 +98,7 @@ export class HudOverlay {
   private readonly optionButtons: Record<DgtOptionId, HTMLButtonElement>;
 
   private readonly errorBoxEl: HTMLElement;
+  private readonly fineTicketEl: HTMLElement;
   private readonly errorTextEl: HTMLElement;
   private readonly errorTipEl: HTMLElement;
   private readonly errorRetryWrapper: UiButtonElement;
@@ -128,6 +136,20 @@ export class HudOverlay {
 
     root.innerHTML = `
       <div class="slowmo-vignette" data-active="false" aria-hidden="true"></div>
+      <div class="police-vignette" data-active="false" aria-hidden="true"></div>
+
+      <div class="orientation-guard" data-role="orientation-guard" data-dismissed="false" aria-live="polite">
+        <div class="orientation-card">
+          <div class="orientation-icon" aria-hidden="true">📱↻</div>
+          <h2 class="orientation-title">Mejor en horizontal</h2>
+          <p class="orientation-desc">
+            Gira tu móvil en horizontal para ver el salpicadero, los retrovisores y conducir con comodidad.
+          </p>
+          <button type="button" class="orientation-dismiss-btn" data-role="orientation-dismiss">
+            Continuar en vertical
+          </button>
+        </div>
+      </div>
 
       <div class="hud-top-stack" data-role="top-stack" hidden>
         <header class="hud-top-bar" aria-label="Panel de conducción">
@@ -175,7 +197,11 @@ export class HudOverlay {
         </div>
 
         <div class="drag-hint" data-role="drag-hint" data-hidden="false">
-          ↔ Arrastra (o usa ◀ ▶) para comprobar retrovisores
+          ↔ Arrastra o ◀ ▶: retrovisores · A/D: esquivar · W/S: gas/freno
+        </div>
+
+        <div class="police-alert-banner" data-role="police-banner" hidden>
+          🚓 ¡ALTO! POLICÍA · DETENIENDO VEHÍCULO...
         </div>
       </div>
 
@@ -248,6 +274,17 @@ export class HudOverlay {
         </template>
       </ui-toast-region>
 
+      <div class="touch-controls" data-role="touch-controls" hidden>
+        <div class="touch-group">
+          <button type="button" class="touch-btn touch-steer" data-steer="-1" aria-label="Girar izquierda">◀</button>
+          <button type="button" class="touch-btn touch-steer" data-steer="1" aria-label="Girar derecha">▶</button>
+        </div>
+        <div class="touch-group">
+          <button type="button" class="touch-btn touch-brake" data-throttle="-1" aria-label="Frenar">FRENO</button>
+          <button type="button" class="touch-btn touch-gas" data-throttle="1" aria-label="Acelerar">GAS</button>
+        </div>
+      </div>
+
       <div class="hud-bottom-slot">
         <ui-dialog modal="false" close-on-outside-press="false" dismissible="false">
           <ui-dialog-content inline keep-mounted initial-focus="none" hidden>
@@ -271,6 +308,7 @@ export class HudOverlay {
               </ui-button>
             </div>
             <div class="error-box" hidden>
+              <div class="fine-ticket" data-role="fine-ticket" hidden></div>
               <p class="error-text"></p>
               <p class="tip-pill" data-role="error-tip"></p>
               <div class="action-row">
@@ -325,7 +363,14 @@ export class HudOverlay {
     this.mirrorBadgeEl = root.querySelector<HTMLElement>('[data-role="mirror-badge"]')!;
     this.lightsBadgeEl = root.querySelector<HTMLElement>('[data-role="lights-badge"]')!;
     this.vignetteEl = root.querySelector<HTMLElement>(".slowmo-vignette")!;
+    this.policeVignetteEl = root.querySelector<HTMLElement>(".police-vignette")!;
+    this.policeBannerEl = root.querySelector<HTMLElement>('[data-role="police-banner"]')!;
     this.dragHintEl = root.querySelector<HTMLElement>('[data-role="drag-hint"]')!;
+    this.touchControlsEl = root.querySelector<HTMLElement>('[data-role="touch-controls"]')!;
+    this.orientationGuardEl = root.querySelector<HTMLElement>('[data-role="orientation-guard"]')!;
+    this.orientationDismissBtn = root.querySelector<HTMLButtonElement>(
+      '[data-role="orientation-dismiss"]'
+    )!;
 
     this.pointsMeter = root.querySelector<UiMeterElement>("ui-meter")!;
     this.meterLabelEl = root.querySelector<HTMLElement>("ui-meter-label")!;
@@ -377,6 +422,7 @@ export class HudOverlay {
     };
 
     this.errorBoxEl = root.querySelector<HTMLElement>(".error-box")!;
+    this.fineTicketEl = root.querySelector<HTMLElement>('[data-role="fine-ticket"]')!;
     this.errorTextEl = root.querySelector<HTMLElement>(".error-text")!;
     this.errorTipEl = root.querySelector<HTMLElement>('[data-role="error-tip"]')!;
     this.errorRetryWrapper = root.querySelector<UiButtonElement>(
@@ -424,6 +470,9 @@ export class HudOverlay {
       this.completeCardEl.hidden = true;
       this.examSummaryEl.hidden = true;
       this.vignetteEl.dataset.active = "false";
+      this.policeVignetteEl.dataset.active = "false";
+      this.policeBannerEl.hidden = true;
+      this.touchControlsEl.hidden = true;
       return;
     }
 
@@ -432,6 +481,16 @@ export class HudOverlay {
     this.speedLimitEl.textContent = String(snapshot.speedLimitKmh);
     this.slowmoBadgeEl.hidden = snapshot.phase !== "question";
     this.vignetteEl.dataset.active = snapshot.phase === "question" ? "true" : "false";
+    const isPoliceActive =
+      snapshot.phase === "police-pullover" || snapshot.phase === "feedback-err";
+    this.policeVignetteEl.dataset.active = isPoliceActive ? "true" : "false";
+    this.policeBannerEl.hidden = snapshot.phase !== "police-pullover";
+    this.touchControlsEl.hidden = snapshot.phase !== "driving";
+    if (snapshot.phase === "police-pullover" && snapshot.policeFine) {
+      this.policeBannerEl.textContent = snapshot.policeFine.isCollision
+        ? `🚨 ¡COLISIÓN! POLICÍA DANDO EL ALTO...`
+        : `🚓 ¡ALTO! POLICÍA · TRAMITANDO MULTA...`;
+    }
 
     if (snapshot.blinkerSide === "none") {
       this.blinkerBadgeEl.hidden = true;
@@ -501,8 +560,22 @@ export class HudOverlay {
     }
 
     if (isError && snapshot.lastAnswer) {
-      this.dialogDescEl.textContent = "Revisa la norma oficial antes de continuar:";
+      this.dialogDescEl.textContent = "La Policía ha tramitado la denuncia. Revisa la norma:";
       this.errorBoxEl.hidden = false;
+      if (snapshot.policeFine) {
+        this.fineTicketEl.hidden = false;
+        const ptsBadge =
+          snapshot.mode === "exam"
+            ? "+1 fallo examen"
+            : `−${snapshot.policeFine.pointsLost} ${snapshot.policeFine.pointsLost === 1 ? "punto" : "puntos"}`;
+        this.fineTicketEl.innerHTML = `
+          <span class="fine-badge">🚓 MULTA DGT · ${snapshot.policeFine.amountEur} €</span>
+          <span class="fine-pts">${ptsBadge}</span>
+          <span class="fine-reason">${snapshot.policeFine.reason}</span>
+        `;
+      } else {
+        this.fineTicketEl.hidden = true;
+      }
       this.errorTextEl.textContent = snapshot.lastAnswer.message;
       this.errorTipEl.textContent = snapshot.lastAnswer.examTip;
       if (snapshot.mode === "exam") {
@@ -669,7 +742,10 @@ export class HudOverlay {
     container.querySelectorAll<UiButtonElement>("ui-button[data-scenario-id]").forEach((el) => {
       el.addEventListener("action", () => {
         const id = el.dataset.scenarioId;
-        if (id) this.callbacks.onStartScenario(id);
+        if (id) {
+          this.tryLockLandscape();
+          this.callbacks.onStartScenario(id);
+        }
       });
     });
 
@@ -697,12 +773,75 @@ export class HudOverlay {
     `;
   }
 
+  private tryLockLandscape(): void {
+    try {
+      const orientation = screen.orientation as ScreenOrientation & {
+        lock?: (o: string) => Promise<void>;
+      };
+      if (orientation && typeof orientation.lock === "function" && window.matchMedia("(pointer: coarse)").matches) {
+        void orientation.lock("landscape").catch(() => {});
+      }
+    } catch {
+      // Muchos navegadores móviles ignoran lock() fuera de pantalla completa
+    }
+  }
+
   private bindInteractions(): void {
-    this.campaignBtnWrapper.addEventListener("action", () => this.callbacks.onStartCampaign(false));
-    this.examBtnWrapper.addEventListener("action", () => this.callbacks.onStartExam());
-    this.failedBtnWrapper.addEventListener("action", () => this.callbacks.onStartCampaign(true));
+    this.orientationDismissBtn.addEventListener("click", () => {
+      this.orientationGuardEl.dataset.dismissed = "true";
+    });
+
+    this.campaignBtnWrapper.addEventListener("action", () => {
+      this.tryLockLandscape();
+      this.callbacks.onStartCampaign(false);
+    });
+    this.examBtnWrapper.addEventListener("action", () => {
+      this.tryLockLandscape();
+      this.callbacks.onStartExam();
+    });
+    this.failedBtnWrapper.addEventListener("action", () => {
+      this.tryLockLandscape();
+      this.callbacks.onStartCampaign(true);
+    });
     this.muteWrapper.addEventListener("action", () => this.callbacks.onToggleMute());
     this.menuBtnWrapper.addEventListener("action", () => this.callbacks.onOpenMenu());
+
+    // Controles táctiles en pantalla (volante y pedales)
+    this.touchControlsEl.querySelectorAll<HTMLButtonElement>("button[data-steer]").forEach((btn) => {
+      const dir = Number(btn.dataset.steer) as -1 | 1;
+      const start = (e: PointerEvent): void => {
+        e.preventDefault();
+        btn.dataset.pressed = "true";
+        this.callbacks.onSteerInput(dir);
+      };
+      const end = (): void => {
+        delete btn.dataset.pressed;
+        this.callbacks.onSteerInput(0);
+      };
+      btn.addEventListener("pointerdown", start);
+      btn.addEventListener("pointerup", end);
+      btn.addEventListener("pointercancel", end);
+      btn.addEventListener("pointerleave", end);
+    });
+
+    this.touchControlsEl
+      .querySelectorAll<HTMLButtonElement>("button[data-throttle]")
+      .forEach((btn) => {
+        const val = Number(btn.dataset.throttle) as -1 | 1;
+        const start = (e: PointerEvent): void => {
+          e.preventDefault();
+          btn.dataset.pressed = "true";
+          this.callbacks.onThrottleInput(val);
+        };
+        const end = (): void => {
+          delete btn.dataset.pressed;
+          this.callbacks.onThrottleInput(0);
+        };
+        btn.addEventListener("pointerdown", start);
+        btn.addEventListener("pointerup", end);
+        btn.addEventListener("pointercancel", end);
+        btn.addEventListener("pointerleave", end);
+      });
 
     this.filterStripEl.querySelectorAll<HTMLButtonElement>("button[data-filter]").forEach((btn) => {
       btn.addEventListener("click", () => {
